@@ -1,7 +1,7 @@
 name: astra
 description: Astra personal agenda
 publish_to: none
-version: 1.0.0+1
+version: 1.0.2+3
 environment:
   sdk: ^3.14.2
 dependencies:
@@ -24,8 +24,10 @@ dev_dependencies:
     sdk: flutter
 flutter:
   uses-material-design: true
+  shaders:
+    - assets/lens.frag
   assets:
-    - assets/
+    - assets/astra.ico
 hooks:
   user_defines:
     sqlite3:

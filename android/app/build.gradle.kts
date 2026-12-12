@@ -33,15 +33,13 @@ android {
     signingConfigs {
         create("astra") {
             storeFile = rootProject.file("../local/astra.jks")
-            storePassword = rootProject.file("../local/password").readText().trim()
+            storePassword = rootProject.file("../local/password").takeIf { it.exists() }?.readText()?.trim()
             keyAlias = "astra"
             keyPassword = storePassword
         }
     }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("astra")
         }
     }

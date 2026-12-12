@@ -14,6 +14,7 @@ import java.security.KeyStore
 import javax.crypto.*
 import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
+import java.time.*
 
 private const val channel = "astra.reminders"
 private const val alias = "astra.db"
@@ -58,6 +59,39 @@ private fun Context.applyPlan(next:JSONObject,force:Boolean=false){
         else alarms().setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi)
     }
 }
+// At the end of a precomputed window keep scheduling without a Flutter process.
+private fun Context.extend(task:String,item:JSONObject){
+    val plan=plan()
+    val now=System.currentTimeMillis()
+    if(plan.keys().asSequence().any { val r=plan.getJSONObject(it);r.getString("task")==task && r.getLong("time")>now+1000 }) return
+    if(!item.has("rule")) return
+    val rule=JSONObject(secret(item.getString("rule"),false))
+    val dates=rule.getJSONArray("dates")
+    if(dates.length()==0)return
+    val start=LocalDate.parse(dates.getString(0))
+    val localTime=LocalTime.parse(rule.getString("time"))
+    val repeat=rule.getInt("repeat")
+    val zone=ZoneId.systemDefault()
+    val today=LocalDate.now()
+    val candidates=if(repeat==0) (0 until dates.length()).map{LocalDate.parse(dates.getString(it))}.sorted()
+        else (0L..64L).map{today.plusDays(it)}.filter{ d -> !d.isBefore(start) && when(repeat){
+            1 -> true
+            2 -> d.dayOfWeek.value<=5
+            3 -> d.dayOfWeek==start.dayOfWeek
+            4 -> d.dayOfMonth==start.dayOfMonth
+            else -> false
+        }}
+    val at=candidates.asSequence().map{it.atTime(localTime).atZone(zone).toInstant().toEpochMilli()}
+        .firstOrNull{it>maxOf(now,item.getLong("time"))+1000} ?: return
+    var id=(task+at).hashCode() and 0x7fffffff
+    while(plan.has(id.toString()))id++
+    for(k in plan.keys().asSequence().toList()){
+        val row=plan.getJSONObject(k)
+        if(row.getString("task")==task && row.getLong("time")<=now)plan.remove(k)
+    }
+    plan.put(id.toString(),JSONObject(item.toString()).put("time",at))
+    applyPlan(plan)
+}
 class Bell:BroadcastReceiver(){
     override fun onReceive(c:Context,i:Intent){
         if(i.action!="ring"){ c.applyPlan(c.plan(),true); return }
@@ -65,6 +99,7 @@ class Bell:BroadcastReceiver(){
         val item=c.plan().optJSONObject(id.toString()) ?: return
         if(!c.enabled()) return
         val task=item.getString("task")
+        runCatching { c.extend(task,item) }
         fun launch(action:String)=PendingIntent.getActivity(c,id,
             Intent(c,MainActivity::class.java).setAction(action).putExtra("task",task)
                 .putExtra("id",id).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -83,14 +118,35 @@ class Bell:BroadcastReceiver(){
 class MainActivity:FlutterActivity(){
     private var pending:MethodChannel.Result?=null
     private lateinit var bridge:MethodChannel
-    private fun status()=mapOf("notify" to enabled(),"exact" to precise())
-    private fun finishRequest(){ pending?.success(status()); pending=null }
+    private fun background()=getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+    private fun requestBackground(){
+        if(enabled() && !background() && !prefs().getBoolean("askedPower",false)){
+            prefs().edit().putBoolean("askedPower",true).apply()
+            try { startActivityForResult(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+              Uri.parse("package:$packageName")),83); return } catch(_:ActivityNotFoundException){}
+        }
+        finishRequest()
+    }
+    private fun status()=mapOf("notify" to enabled(),"exact" to precise(),"power" to background())
+    private fun finishRequest(){
+        pending?.success(status()); pending=null
+        if(!enabled() || prefs().getBoolean("startupGuide",false))return
+        if(!Build.MANUFACTURER.equals("vivo",true) && !Build.BRAND.equals("iQOO",true))return
+        prefs().edit().putBoolean("startupGuide",true).apply()
+        AlertDialog.Builder(this).setTitle("让待办在应用关闭后准时提醒")
+          .setMessage("这台设备单独管理自启动。请在自启动列表中允许 Astra，系统才能在应用关闭后唤醒提醒。还可以在通知设置里打开悬浮通知和声音。")
+          .setNegativeButton("稍后",null).setPositiveButton("查看自启动"){ _,_ -> startup() }.show()
+    }
+    private fun startup(){
+        try { startActivity(Intent("com.iqoo.secure.BGSTARTUPMANAGER").setPackage("com.vivo.permissionmanager")) }
+        catch(_:ActivityNotFoundException){ startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName"))) }
+    }
     private fun exact(){
         if(enabled() && !precise() && Build.VERSION.SDK_INT>=31){
             try { startActivityForResult(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
                 Uri.parse("package:$packageName")),82); return } catch(_:ActivityNotFoundException){}
         }
-        finishRequest()
+        requestBackground()
     }
     override fun onRequestPermissionsResult(code:Int, permissions:Array<out String>, grants:IntArray){
         super.onRequestPermissionsResult(code,permissions,grants)
@@ -98,7 +154,8 @@ class MainActivity:FlutterActivity(){
     }
     override fun onActivityResult(code:Int,result:Int,data:Intent?){
         super.onActivityResult(code,result,data)
-        if(code==82) finishRequest()
+        if(code==82) requestBackground()
+        if(code==83) finishRequest()
     }
     override fun onNewIntent(i:Intent){
         super.onNewIntent(i)
@@ -122,6 +179,11 @@ class MainActivity:FlutterActivity(){
                         requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),81)
                     else exact()
                 }
+                "power" -> {
+                    prefs().edit().remove("askedPower").apply()
+                    pending=r;requestBackground()
+                }
+                "startup" -> {startup();r.success(null)}
                 "settings" -> {
                     val page=if(Build.VERSION.SDK_INT>=26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                         .putExtra(Settings.EXTRA_APP_PACKAGE,packageName) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName"))
@@ -132,6 +194,7 @@ class MainActivity:FlutterActivity(){
                     for(k in obj.keys()){
                         val row=obj.getJSONObject(k)
                         row.put("label",secret(row.getString("label"),true))
+                        row.put("rule",secret(row.getString("rule"),true))
                     }
                     applyPlan(obj, prefs().getBoolean("exact",false)!=precise())
                     prefs().edit().putBoolean("exact",precise()).apply()
@@ -160,3 +223,4 @@ class MainActivity:FlutterActivity(){
         }
     }
 }
+
