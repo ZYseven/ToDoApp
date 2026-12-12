@@ -1,0 +1,13 @@
+services:
+  astra:
+    build: .
+    restart: unless-stopped
+    env_file: device.env
+    volumes:
+      - ./data:/data
+    ports:
+      - "172.25.0.1:8793:8000"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]

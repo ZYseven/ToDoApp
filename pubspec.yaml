@@ -1,0 +1,33 @@
+name: astra
+description: Astra personal agenda
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ^3.14.2
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^2.6.1
+  sqlite3: ^3.9.3
+  drift: ^2.35.4
+  cryptography: ^2.9.0
+  crypto: ^3.0.7
+  uuid: ^4.5.2
+  path_provider: ^2.1.5
+  window_manager: 0.5.2
+  tray_manager: ^0.5.2
+  http: ^1.6.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
+

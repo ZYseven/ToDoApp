@@ -1,0 +1,17 @@
+/build/
+/.dart_tool/
+/.idea/
+*.iml
+.flutter-plugins*
+*.jks
+*.p12
+*.env
+*.db*
+*.log
+__pycache__/
+.venv/
+*.pem
+*.key
+/local/
+/dist/
+android/key.properties
