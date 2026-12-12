@@ -1,0 +1,70 @@
+name: todo_glass
+description: "极简液态玻璃双端待办（MVP）"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+# 使用 SQLite3MultipleCiphers 提供整库加密能力。
+# 运行时校验：执行 PRAGMA cipher 必须返回非空，否则视为加密底座不可用。
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+
+  # 状态管理
+  flutter_riverpod: ^3.5.0
+
+  # 液态玻璃（FlClash 同款 prism_ui）
+  prism_ui:
+    git:
+      url: https://github.com/chen08209/prism_ui.git
+      ref: main
+
+  # 本地加密数据库
+  drift: ^2.35.4
+  sqlite3: ^3.9.3
+  path: ^1.9.1
+  path_provider: ^2.1.6
+
+  # 密钥托管（Android Keystore / Windows Credential Manager）
+  flutter_secure_storage: ^11.2.0
+
+  # 本地提醒
+  flutter_local_notifications: ^23.0.4
+  rrule: ^0.2.18
+  timezone: ^0.11.2
+  flutter_timezone: ^5.1.1
+
+  # 桌面窗口控制
+  window_manager: ^0.7.2
+
+  # 端到端加密（cryptography_flutter 让 Android 走系统原生实现）
+  cryptography: ^2.9.0
+  cryptography_flutter: ^2.3.4
+  uuid: ^4.6.0
+
+  # 同步
+  http: ^1.6.0
+
+  # 工具
+  intl: ^0.20.3
+  device_info_plus: ^13.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  drift_dev: ^2.35.3
+  build_runner: ^2.17.1
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/quotes/quotes.json
